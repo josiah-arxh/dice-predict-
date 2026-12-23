@@ -1,4 +1,3 @@
-loadstring(game:HttpGet("YOUR_RAW_SCRIPT_URL"))()
 -- SAB RNG Color Dice Tracker
 -- Mobile friendly GUI
 
