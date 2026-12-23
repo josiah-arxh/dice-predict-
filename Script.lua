@@ -45,7 +45,11 @@ main.Parent = gui
 Instance.new("UICorner",main).CornerRadius = UDim.new(0,12)
 
 local drag = Instance.new("UIDragDetector")
-drag.Parent = main
+drag.Parent = mainmain.Active = true
+
+local dragDetector = Instance.new("UIDragDetector")
+dragDetector.Parent = main
+dragDetector.DragStyle = Enum.UIDragDetectorDragStyle.TranslatePlane
 
 local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1,0,0,40)
