@@ -1,133 +1,180 @@
-local Players = game:GetService("Players")
-local player = Players.LocalPlayer
+-- SAB Color Tracker + Frequency Guesser
+-- Draggable mobile and PC GUI
 
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
 local colors = {
-    "Orange", "Yellow", "Red",
-    "Green", "Blue", "Purple"
+    "Orange",
+    "Yellow",
+    "Red",
+    "Green",
+    "Blue",
+    "Purple"
 }
 
+local counts = {}
 local history = {}
-local correct = 0
-local total = 0
-local pendingPrediction = nil
 
-local gui = Instance.new("ScreenGui")
-gui.Name = "SABPredictor"
-gui.ResetOnSpawn = false
-gui.Parent = player:WaitForChild("PlayerGui")
-
-local frame = Instance.new("Frame")
-frame.Size = UDim2.fromOffset(220, 330)
-frame.Position = UDim2.new(0.5, -110, 0.5, -165)
-frame.BackgroundColor3 = Color3.fromRGB(18, 15, 30)
-frame.Parent = gui
-
-Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 12)
-
-local function label(text, y, height)
-    local obj = Instance.new("TextLabel")
-    obj.Size = UDim2.new(1, -16, 0, height)
-    obj.Position = UDim2.fromOffset(8, y)
-    obj.BackgroundTransparency = 1
-    obj.TextColor3 = Color3.new(1,1,1)
-    obj.TextSize = 13
-    obj.Text = text
-    obj.Parent = frame
-    return obj
+for _, color in ipairs(colors) do
+    counts[color] = 0
 end
 
-label("SAB RNG PREDICTOR", 5, 30)
+local gui = Instance.new("ScreenGui")
+gui.Name = "ColorTracker"
+gui.ResetOnSpawn = false
+gui.Parent = game.CoreGui
 
-local prediction = label("PREDICTION: NONE", 38, 35)
-prediction.BackgroundTransparency = 0
-prediction.BackgroundColor3 = Color3.fromRGB(45, 30, 65)
+local main = Instance.new("Frame")
+main.Size = UDim2.fromOffset(220, 310)
+main.Position = UDim2.new(0.5, -110, 0.5, -155)
+main.BackgroundColor3 = Color3.fromRGB(25, 25, 32)
+main.BorderSizePixel = 0
+main.Active = true
+main.Parent = gui
 
-local stats = label("ACCURACY: 0%", 78, 22)
-local probability = label("PROBABILITY: WAITING", 100, 25)
-local status = label("Record actual dice colors below", 125, 25)
+Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
-local function predict()
-    if #history == 0 then
-        prediction.Text = "NEED MORE ROLLS"
+-- Dragging support for touch and mouse
+local dragging = false
+local dragStart, startPos
+
+local function updateDrag(input)
+    local delta = input.Position - dragStart
+    main.Position = UDim2.new(
+        startPos.X.Scale,
+        startPos.X.Offset + delta.X,
+        startPos.Y.Scale,
+        startPos.Y.Offset + delta.Y
+    )
+end
+
+main.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+    or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = main.Position
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if dragging and (
+        input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch
+    ) then
+        updateDrag(input)
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+    or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end)
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 35)
+title.BackgroundTransparency = 1
+title.Text = "SAB COLOR TRACKER"
+title.TextColor3 = Color3.new(1, 1, 1)
+title.TextSize = 15
+title.Font = Enum.Font.GothamBold
+title.Parent = main
+
+local stats = Instance.new("TextLabel")
+stats.Position = UDim2.fromOffset(10, 42)
+stats.Size = UDim2.new(1, -20, 0, 100)
+stats.BackgroundTransparency = 1
+stats.TextColor3 = Color3.new(1, 1, 1)
+stats.TextSize = 13
+stats.Font = Enum.Font.Gotham
+stats.TextXAlignment = Enum.TextXAlignment.Left
+stats.TextYAlignment = Enum.TextYAlignment.Top
+stats.Parent = main
+
+local prediction = Instance.new("TextLabel")
+prediction.Position = UDim2.fromOffset(10, 145)
+prediction.Size = UDim2.new(1, -20, 0, 30)
+prediction.BackgroundTransparency = 1
+prediction.TextColor3 = Color3.fromRGB(255, 220, 100)
+prediction.TextSize = 13
+prediction.Font = Enum.Font.GothamBold
+prediction.Parent = main
+
+local function refresh()
+    local total = #history
+    local text = "Total rolls: " .. total .. "\n"
+
+    for _, color in ipairs(colors) do
+        text ..= color .. ": " .. counts[color] .. "\n"
+    end
+
+    stats.Text = text
+
+    if total == 0 then
+        prediction.Text = "Guess: waiting for rolls"
         return
     end
 
-    local counts = {}
-    for _, color in ipairs(colors) do
-        counts[color] = 0
-    end
-
-    for _, color in ipairs(history) do
-        counts[color] = counts[color] + 1
-    end
-
     local best = colors[1]
+
     for _, color in ipairs(colors) do
         if counts[color] > counts[best] then
             best = color
         end
     end
 
-    pendingPrediction = best
-    prediction.Text = "GUESS: " .. best
-
-    probability.Text = "HISTORICAL RATE: " ..
-        math.floor(counts[best] / #history * 100) .. "%"
-end
-
-local predictButton = Instance.new("TextButton")
-predictButton.Size = UDim2.new(1, -24, 0, 30)
-predictButton.Position = UDim2.fromOffset(12, 153)
-predictButton.Text = "PREDICT COLOR"
-predictButton.TextColor3 = Color3.new(1,1,1)
-predictButton.BackgroundColor3 = Color3.fromRGB(105, 55, 160)
-predictButton.Parent = frame
-predictButton.MouseButton1Click:Connect(predict)
-
-local function record(color)
-    if pendingPrediction then
-        total = total + 1
-        if pendingPrediction == color then
-            correct = correct + 1
-        end
-        stats.Text = "ACCURACY: " ..
-            math.floor(correct / total * 100) .. "%"
-    end
-
-    table.insert(history, color)
-
-    if #history > 50 then
-        table.remove(history, 1)
-    end
-
-    pendingPrediction = nil
-    prediction.Text = "PREDICTION: NONE"
-    status.Text = "RECORDED: " .. color:upper()
+    local rate = math.floor((counts[best] / total) * 100)
+    prediction.Text = "Frequency guess: " .. best .. " (" .. rate .. "%)"
 end
 
 for i, color in ipairs(colors) do
     local button = Instance.new("TextButton")
-    button.Size = UDim2.fromOffset(90, 30)
+    button.Size = UDim2.fromOffset(62, 34)
     button.Position = UDim2.fromOffset(
-        12 + ((i-1)%2)*98,
-        192 + math.floor((i-1)/2)*34
+        10 + ((i - 1) % 3) * 68,
+        185 + math.floor((i - 1) / 3) * 40
     )
-    button.Text = color:upper()
-    button.TextSize = 11
-    button.TextColor3 = Color3.new(1,1,1)
-    button.BackgroundColor3 = Color3.fromRGB(85, 45, 130)
-    button.Parent = frame
+    button.Text = color
+    button.TextSize = 10
+    button.Font = Enum.Font.GothamBold
+    button.TextColor3 = Color3.new(1, 1, 1)
+    button.BackgroundColor3 = Color3.fromRGB(65, 65, 80)
+    button.Parent = main
+    Instance.new("UICorner", button).CornerRadius = UDim.new(0, 6)
 
     button.MouseButton1Click:Connect(function()
-        record(color)
+        counts[color] += 1
+        table.insert(history, color)
+
+        if #history > 100 then
+            local removed = table.remove(history, 1)
+            counts[removed] -= 1
+        end
+
+        refresh()
     end)
 end
 
-local count = label("ROLLS RECORDED: 0", 300, 22)
+local reset = Instance.new("TextButton")
+reset.Size = UDim2.fromOffset(200, 28)
+reset.Position = UDim2.fromOffset(10, 270)
+reset.Text = "RESET HISTORY"
+reset.TextColor3 = Color3.new(1, 1, 1)
+reset.BackgroundColor3 = Color3.fromRGB(150, 45, 45)
+reset.Font = Enum.Font.GothamBold
+reset.TextSize = 12
+reset.Parent = main
 
-task.spawn(function()
-    while gui.Parent do
-        count.Text = "ROLLS RECORDED: " .. #history
-        task.wait(0.5)
+reset.MouseButton1Click:Connect(function()
+    table.clear(history)
+    for _, color in ipairs(colors) do
+        counts[color] = 0
     end
+    refresh()
 end)
+
+refresh()
